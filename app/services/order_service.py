@@ -3,6 +3,7 @@ from datetime import datetime
 from typing import Dict, List, Optional
 from uuid import uuid4
 from flask import current_app
+from flask_mail import Message
 
 
 class OrderService:
@@ -29,10 +30,8 @@ class OrderService:
         order_id: str,
         customer_name: str,
         cart_items: List[Dict],
-        shipping_address: Dict,
         total_price: float,
-        payment_method: str,
-        notes: Optional[str] = None
+        payment_method: str
     ) -> bool:
         """
         Send order confirmation email to customer.
@@ -42,10 +41,8 @@ class OrderService:
             order_id: Unique order identifier
             customer_name: Customer's full name
             cart_items: List of items in the order
-            shipping_address: Dictionary with address fields
             total_price: Total order amount
-            payment_method: Preferred payment method (PayPal, Venmo, etc.)
-            notes: Optional special instructions
+            payment_method: Preferred payment method
             
         Returns:
             bool: True if email sent successfully, False otherwise
@@ -54,46 +51,76 @@ class OrderService:
             current_app.logger.warning("Email not configured. Skipping customer confirmation.")
             return False
         
-        # TODO: Implement in next commit
-        current_app.logger.info(f"[STUB] Would send confirmation to {customer_email} for order {order_id}")
-        return True
+        try:
+            subject, body = self._build_customer_email_body(
+                order_id, customer_name, cart_items, total_price, payment_method
+            )
+            
+            msg = Message(
+                subject=subject,
+                recipients=[customer_email],
+                body=body,
+                sender=current_app.config.get('MAIL_DEFAULT_SENDER')
+            )
+            
+            self.mail.send(msg)
+            current_app.logger.info(f"Confirmation email sent to {customer_email} for order {order_id}")
+            return True
+            
+        except Exception as e:
+            error_msg = f"Failed to send confirmation email to {customer_email} for order {order_id}: {e}"
+            current_app.logger.error(error_msg)
+            
+            # Alert admin of the failure
+            admin_email = current_app.config.get('ORDER_EMAIL_TO')
+            if admin_email:
+                try:
+                    warning_msg = Message(
+                        subject=f"Order Confirmation Failed - {order_id}",
+                        recipients=[admin_email],
+                        body=f"""WARNING: Customer confirmation email failed to send.
+
+Order ID: {order_id}
+Customer Email: {customer_email}
+Customer Name: {customer_name}
+Error: {str(e)}
+
+Please manually contact the customer to confirm their order.
+""",
+                        sender=current_app.config.get('MAIL_DEFAULT_SENDER')
+                    )
+                    self.mail.send(warning_msg)
+                    current_app.logger.info(f"Admin warning sent for failed confirmation: {order_id}")
+                except Exception as admin_error:
+                    current_app.logger.error(f"Failed to send admin warning: {admin_error}")
+            
+            return False
     
     def send_order_notification(
         self,
         order_id: str,
-        customer_name: str,
-        customer_email: str,
-        customer_phone: Optional[str],
-        cart_items: List[Dict],
-        shipping_address: Dict,
-        total_price: float,
-        payment_method: str,
-        notes: Optional[str] = None
+        admin_email: str
     ) -> bool:
         """
         Send order notification email to admin.
         
         Args:
             order_id: Unique order identifier
-            customer_name: Customer's full name
-            customer_email: Customer's email for reply
-            customer_phone: Customer's phone number (optional)
-            cart_items: List of items in the order
-            shipping_address: Dictionary with address fields
-            total_price: Total order amount
-            payment_method: Preferred payment method
-            notes: Optional special instructions
+            admin_email: Admin email to send notification to
             
         Returns:
             bool: True if email sent successfully, False otherwise
+            
+        Note:
+            Full implementation with customer details, cart_items, etc.
+            will be added in next commit when actually sending emails.
         """
         if not self._is_configured():
             current_app.logger.warning("Email not configured. Skipping admin notification.")
             return False
         
-        admin_email = current_app.config.get('ORDER_EMAIL_TO')
         if not admin_email:
-            current_app.logger.error("ORDER_EMAIL_TO not configured")
+            current_app.logger.error("Admin email not provided")
             return False
         
         # TODO: Implement in next commit
@@ -121,7 +148,7 @@ class OrderService:
         payment_method: str
     ) -> tuple[str, str]:
         """
-        Build customer confirmation email body (plain text and HTML).
+        Build customer confirmation email body (plain text).
         
         Args:
             order_id: Unique order identifier
@@ -131,39 +158,51 @@ class OrderService:
             payment_method: Preferred payment method
             
         Returns:
-            tuple: (plain_text_body, html_body)
+            tuple: (subject, plain_text_body)
         """
-        # TODO: Implement in next commit
-        return ("", "")
+        subject = f"Freakin BeatsOrder Confirmation - {order_id}"
+        
+        # Build items list
+        items_text = "\n".join([
+            f"  - {item.get('artist', 'Unknown Artist')} - {item.get('title', 'Release Name Missing')} "
+            f"  - {item.get('label', 'Unknown Label')}"
+            f"({item.get('format', 'Vinyl')}) - ${item.get('price', 0):.2f}"
+            for item in cart_items
+        ])
+        
+        body = f"""Hi {customer_name},
+
+Thank you for your order from Freakinbeats! Once your payment is processed, we'll get your items shipped out to you.
+If at any time you have questions about your order, feel free to reach out to us! We got you.
+
+After five business days if we haven't received your payment, your order will be automatically cancelled and the items released back for sale.
+
+Give us up to 5 business days to process your order, and we'll send you a tracking number once it's on the way. If you live
+locally, we may be able to arrange for pickup or delivery - just reply to this email to ask!
+
+Order ID: {order_id}
+Payment Method: {payment_method}
+
+Items Ordered:
+{items_text}
+
+Total: ${total_price:.2f}
+
+Thanks,
+Freakinbeats Team
+"""
+        return (subject, body)
     
-    def _build_admin_email_body(
-        self,
-        order_id: str,
-        customer_name: str,
-        customer_email: str,
-        customer_phone: Optional[str],
-        cart_items: List[Dict],
-        shipping_address: Dict,
-        total_price: float,
-        payment_method: str,
-        notes: Optional[str]
-    ) -> tuple[str, str]:
+    def _build_admin_email_body(self) -> tuple[str, str]:
         """
         Build admin notification email body (plain text and HTML).
         
-        Args:
-            order_id: Unique order identifier
-            customer_name: Customer's full name
-            customer_email: Customer's email
-            customer_phone: Customer's phone (optional)
-            cart_items: List of items in the order
-            shipping_address: Shipping address dictionary
-            total_price: Total order amount
-            payment_method: Preferred payment method
-            notes: Special instructions (optional)
-            
         Returns:
             tuple: (plain_text_body, html_body)
+            
+        Note:
+            Full implementation with order and customer details will be added
+            in next commit when actually sending emails.
         """
         # TODO: Implement in next commit
         return ("", "")
