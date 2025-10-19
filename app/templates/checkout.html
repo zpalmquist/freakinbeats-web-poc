@@ -79,6 +79,10 @@
                 
                 <div class="order-total">
                     <div class="total-row">
+                        <span>Item Count:</span>
+                        <span id="order-item-count">0</span>
+                    </div>
+                    <div class="total-row">
                         <span>Subtotal:</span>
                         <span id="order-subtotal">$0.00</span>
                     </div>
@@ -93,18 +97,123 @@
                 </div>
             </div>
 
-            <!-- Payment Section (Placeholder) -->
+            <!-- Customer Information & Order Form -->
             <div class="checkout-section">
-                <h2><i data-lucide="credit-card"></i>Payment Information</h2>
-                <div class="payment-placeholder">
-                    <p>Payment processing will be integrated in the next step</p>
-                    <p>Your cart has been validated and is ready for payment!</p>
+                <h2><i data-lucide="user"></i>Customer Information</h2>
+                <form id="checkout-form" class="checkout-form">
                     
-                    <div class="payment-actions">
-                        <button id="back-to-cart" class="secondary-btn">← Back to Cart</button>
-                        <button id="complete-order" class="primary-btn" disabled>Complete Order (Coming Soon)</button>
+                    <!-- Contact Information -->
+                    <div class="form-section">
+                        <h3>Contact Details</h3>
+                        
+                        <div class="form-group">
+                            <label for="customer-name">Full Name <span class="required">*</span></label>
+                            <input type="text" id="customer-name" name="customer_name" required 
+                                   placeholder="John Doe">
+                        </div>
+                        
+                        <div class="form-group">
+                            <label for="customer-email">Email Address <span class="required">*</span></label>
+                            <input type="email" id="customer-email" name="customer_email" required 
+                                   placeholder="john@example.com">
+                        </div>
+                        
+                        <div class="form-group">
+                            <label for="customer-phone">Phone Number <span class="required">*</span></label>
+                            <input type="tel" id="customer-phone" name="customer_phone" required 
+                                   placeholder="(555) 123-4567">
+                        </div>
                     </div>
-                </div>
+                    
+                    <!-- Shipping or Local Pickup -->
+                    <div class="form-section">
+                        <h3>Delivery Method</h3>
+                        
+                        <div class="form-group">
+                            <label class="checkbox-label">
+                                <input type="checkbox" id="is-local-pickup" name="is_local_pickup">
+                                <span>Local Pickup (No shipping needed)</span>
+                            </label>
+                        </div>
+                        
+                        <div id="shipping-fields">
+                            <div class="form-group">
+                                <label for="shipping-address">Street Address <span class="required">*</span></label>
+                                <input type="text" id="shipping-address" name="shipping_address" 
+                                       placeholder="123 Main Street">
+                            </div>
+                            
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="shipping-city">City <span class="required">*</span></label>
+                                    <input type="text" id="shipping-city" name="shipping_city" 
+                                           placeholder="Portland">
+                                </div>
+                                
+                                <div class="form-group">
+                                    <label for="shipping-state">State <span class="required">*</span></label>
+                                    <input type="text" id="shipping-state" name="shipping_state" 
+                                           placeholder="OR" maxlength="2">
+                                </div>
+                                
+                                <div class="form-group">
+                                    <label for="shipping-zip">ZIP Code <span class="required">*</span></label>
+                                    <input type="text" id="shipping-zip" name="shipping_zip" 
+                                           placeholder="97201" maxlength="10">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Payment Method -->
+                    <div class="form-section">
+                        <h3>Payment Method</h3>
+                        
+                        <div class="form-group">
+                            <label for="payment-method">Preferred Payment Method <span class="required">*</span></label>
+                            <select id="payment-method" name="payment_method" required>
+                                <option value="">Select payment method...</option>
+                                <option value="PayPal">PayPal</option>
+                                <option value="Venmo">Venmo</option>
+                                <option value="Zelle">Zelle</option>
+                                <option value="Cash App">Cash App</option>
+                                <option value="Cash On Local">Cash (Local Pickup Only)</option>
+                            </select>
+                        </div>
+                        
+                        <div class="info-box">
+                            <i data-lucide="info"></i>
+                            <div>
+                                <strong>How Payment Works:</strong>
+                                <p>We'll email you within 24 hours to confirm availability and send payment instructions for your preferred method. Orders are held for 5 business days pending payment.</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Special Instructions -->
+                    <div class="form-section">
+                        <h3>Special Instructions (Optional)</h3>
+                        
+                        <div class="form-group">
+                            <label for="notes">Order Notes</label>
+                            <textarea id="notes" name="notes" rows="3" 
+                                      placeholder="Delivery instructions, questions, or special requests..."></textarea>
+                        </div>
+                    </div>
+                    
+                    <!-- Form Actions -->
+                    <div class="form-actions">
+                        <button type="button" id="back-to-cart" class="secondary-btn">
+                            <i data-lucide="arrow-left"></i>
+                            Back to Cart
+                        </button>
+                        <button type="submit" id="submit-order-btn" class="primary-btn">
+                            <i data-lucide="send"></i>
+                            Submit Order
+                        </button>
+                    </div>
+                    
+                </form>
             </div>
         </div>
     </div>

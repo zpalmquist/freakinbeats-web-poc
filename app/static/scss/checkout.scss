@@ -75,6 +75,28 @@
 // Order Summary Styles
 .order-items {
   margin-bottom: $spacing-lg;
+  max-height: 400px;
+  overflow-y: auto;
+  padding-right: $spacing-xs;
+  
+  // Custom scrollbar styling
+  &::-webkit-scrollbar {
+    width: 8px;
+  }
+  
+  &::-webkit-scrollbar-track {
+    background: $white-alpha-10;
+    border-radius: $radius-sm;
+  }
+  
+  &::-webkit-scrollbar-thumb {
+    background: $white-alpha-30;
+    border-radius: $radius-sm;
+    
+    &:hover {
+      background: $white-alpha-50;
+    }
+  }
 }
 
 .order-item {
@@ -230,4 +252,241 @@
 .checkout-btn {
   flex: 1;
   text-align: center;
+}
+// Form Styles
+.checkout-form {
+  .form-section {
+    margin-bottom: $spacing-xl;
+    
+    h3 {
+      color: $text-primary;
+      font-size: 1.1rem;
+      font-weight: 600;
+      margin-bottom: $spacing-md;
+      padding-bottom: $spacing-sm;
+      border-bottom: 1px solid $white-alpha-10;
+    }
+  }
+  
+  .form-group {
+    margin-bottom: $spacing-md;
+    
+    label {
+      display: block;
+      color: $text-primary;
+      font-weight: 500;
+      margin-bottom: $spacing-xs;
+      
+      .required {
+        color: $status-danger;
+      }
+    }
+    
+    input[type="text"],
+    input[type="email"],
+    input[type="tel"],
+    select,
+    textarea {
+      width: 100%;
+      padding: $spacing-sm $spacing-md;
+      background: $white-alpha-10;
+      border: 1px solid $white-alpha-20;
+      border-radius: $radius-sm;
+      color: $text-primary;
+      font-size: 1rem;
+      transition: all 0.3s ease;
+      
+      &:focus {
+        outline: none;
+        border-color: $gradient-start;
+        background: $white-alpha-10;
+        box-shadow: 0 0 0 3px rgba($gradient-start, 0.1);
+      }
+      
+      &::placeholder {
+        color: $text-tertiary;
+      }
+    }
+    
+    textarea {
+      resize: vertical;
+      min-height: 80px;
+      font-family: inherit;
+    }
+    
+    select {
+      cursor: pointer;
+      appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23cbd5e1' d='M6 9L1 4h10z'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right $spacing-sm center;
+      padding-right: $spacing-xl;
+      
+      option {
+        color: $text-primary;
+        background: $gradient-start;
+      }
+    }
+  }
+  
+  .form-row {
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr;
+    gap: $spacing-md;
+    
+    @media (max-width: 640px) {
+      grid-template-columns: 1fr;
+    }
+  }
+  
+  .checkbox-label {
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    user-select: none;
+    
+    input[type="checkbox"] {
+      width: auto;
+      margin-right: $spacing-sm;
+      cursor: pointer;
+      width: 18px;
+      height: 18px;
+      accent-color: $gradient-start;
+    }
+    
+    span {
+      color: $text-primary;
+      font-weight: 500;
+    }
+  }
+  
+  .info-box {
+    @include glass;
+    background: rgba($gradient-start, 0.05);
+    border-left: 3px solid $gradient-start;
+    border-radius: $radius-sm;
+    padding: $spacing-md;
+    display: flex;
+    gap: $spacing-sm;
+    margin-top: $spacing-md;
+    
+    i {
+      color: $gradient-start;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+    
+    div {
+      flex: 1;
+      
+      strong {
+        color: $text-primary;
+        display: block;
+        margin-bottom: $spacing-xs;
+      }
+      
+      p {
+        color: $text-secondary;
+        font-size: 0.9rem;
+        line-height: 1.5;
+        margin: 0;
+      }
+    }
+  }
+  
+  .form-actions {
+    display: flex;
+    gap: $spacing-md;
+    justify-content: space-between;
+    margin-top: $spacing-xl;
+    padding-top: $spacing-lg;
+    border-top: 2px solid $white-alpha-20;
+    
+    @media (max-width: 640px) {
+      flex-direction: column;
+      
+      button {
+        width: 100%;
+      }
+    }
+  }
+}
+
+// Success Container
+.success-container {
+  text-align: center;
+  padding: $spacing-xxl $spacing-lg;
+  
+  .success-icon {
+    margin: 0 auto $spacing-lg;
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, $status-success, lighten($status-success, 10%));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    
+    i {
+      color: white;
+      width: 48px;
+      height: 48px;
+    }
+  }
+  
+  h2 {
+    color: $text-primary;
+    font-size: 2rem;
+    margin-bottom: $spacing-md;
+  }
+  
+  .order-id {
+    @include glass;
+    background: $white-alpha-10;
+    padding: $spacing-md $spacing-lg;
+    border-radius: $radius-md;
+    display: inline-block;
+    margin-bottom: $spacing-lg;
+    
+    strong {
+      color: $text-secondary;
+      margin-right: $spacing-xs;
+    }
+  }
+  
+  .success-message {
+    color: $text-secondary;
+    font-size: 1.1rem;
+    margin-bottom: $spacing-xl;
+  }
+  
+  .next-steps {
+    @include glass;
+    background: $white-alpha-10;
+    border-radius: $radius-lg;
+    padding: $spacing-xl;
+    margin: $spacing-xl auto;
+    max-width: 600px;
+    text-align: left;
+    
+    h3 {
+      color: $text-primary;
+      font-size: 1.3rem;
+      margin-bottom: $spacing-md;
+    }
+    
+    ol {
+      color: $text-secondary;
+      line-height: 1.8;
+      padding-left: $spacing-lg;
+      
+      li {
+        margin-bottom: $spacing-sm;
+      }
+    }
+  }
+  
+  .success-actions {
+    margin-top: $spacing-xl;
+  }
 }
