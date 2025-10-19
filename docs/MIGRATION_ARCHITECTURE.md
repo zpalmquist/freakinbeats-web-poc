@@ -1,13 +1,50 @@
 # 🔄 SQLAlchemy ORM with Discogs API Integration
 
+## ⚠️ CRITICAL: UUID Requirement
+
+**All listing references MUST use UUIDs, not incremental database IDs.**
+
+### Current State (INSECURE)
+```python
+# app/models/listing.py - CURRENT (DO NOT REPLICATE)
+id = db.Column(db.Integer, primary_key=True)  # ❌ Sequential, enumerable
+```
+
+### Required Future State
+```python
+# app/models/listing.py - REQUIRED
+import uuid
+id = db.Column(db.String(36), primary_key=True, default=lambda: str(uuid.uuid4()))  # ✅ UUID
+```
+
+### Why UUIDs Are Required
+1. **Security**: Prevents ID enumeration attacks
+2. **Privacy**: Hides business metrics (total listings, sales rates)
+3. **Scalability**: Enables distributed systems, database merging
+4. **Multi-platform**: Required for Discogs + eBay + Etsy + custom listings
+
+### Migration Checklist
+- [ ] Update Listing model primary key to UUID
+- [ ] Create Alembic migration to convert existing IDs
+- [ ] Update all API routes (`/detail/<uuid>` not `/detail/<int:id>`)
+- [ ] Update frontend to use UUIDs in URLs
+- [ ] Update cart system (currently uses Discogs `listing_id`)
+- [ ] Update order system references
+- [ ] Add UUID validation in API endpoints
+
+**Action Required:** When working on ANY listing-related feature, ensure UUIDs are used instead of integer IDs.
+
+---
+
 ## Overview
 
 The Freakinbeats web application has been migrated from a CSV-based system to a robust SQLAlchemy ORM architecture with automatic Discogs API synchronization. The system now features:
 
 - **SQLite Database**: All listings stored in a local SQLite database
-- **Automatic Sync**: Hourly synchronization with Discogs API
+- **Automatic Sync**: Hourly synchronization with Discogs API (being phased out)
 - **RESTful API**: Enhanced API endpoints with search and filtering
 - **Scheduled Tasks**: APScheduler for automated updates
+- **ID System**: Currently integer IDs (MUST migrate to UUIDs - see above)
 
 ## Architecture
 
@@ -54,6 +91,7 @@ The Freakinbeats web application has been migrated from a CSV-based system to a 
 
 The `Listing` model represents a Discogs marketplace listing with all relevant fields:
 
+- **Primary Key**: Currently integer (MUST migrate to UUID)
 - **Listing Information**: ID, status, condition, posted date
 - **Pricing**: Price value, currency, shipping costs
 - **Release Details**: Title, year, artist, label, format
