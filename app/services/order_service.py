@@ -2,6 +2,7 @@
 from datetime import datetime
 from typing import Dict, List, Optional
 from uuid import uuid4
+import time
 from flask import current_app
 from flask_mail import Message
 
@@ -14,6 +15,10 @@ class OrderService:
     1. Customer confirmation - acknowledges order receipt
     2. Admin notification - alerts admin of new order to process
     """
+    
+    # Retry configuration
+    MAX_RETRIES = 3
+    RETRY_DELAY = 2  # seconds
     
     def __init__(self, mail=None):
         """
@@ -51,49 +56,32 @@ class OrderService:
             current_app.logger.warning("Email not configured. Skipping customer confirmation.")
             return False
         
-        try:
-            subject, body = self._build_customer_email_body(
-                order_id, customer_name, cart_items, total_price, payment_method
-            )
-            
-            msg = Message(
-                subject=subject,
-                recipients=[customer_email],
-                body=body,
-                sender=current_app.config.get('MAIL_DEFAULT_SENDER')
-            )
-            
-            self.mail.send(msg)
+        # Build email message
+        subject, body = self._build_customer_email_body(
+            order_id, customer_name, cart_items, total_price, payment_method
+        )
+        
+        msg = Message(
+            subject=subject,
+            recipients=[customer_email],
+            body=body,
+            sender=current_app.config.get('MAIL_DEFAULT_SENDER')
+        )
+        
+        # Send with retry logic
+        success = self._send_with_retry(msg, f"customer confirmation for order {order_id}")
+        
+        if success:
             current_app.logger.info(f"Confirmation email sent to {customer_email} for order {order_id}")
             return True
-            
-        except Exception as e:
-            error_msg = f"Failed to send confirmation email to {customer_email} for order {order_id}: {e}"
-            current_app.logger.error(error_msg)
-            
+        else:
             # Alert admin of the failure
-            admin_email = current_app.config.get('ORDER_EMAIL_TO')
-            if admin_email:
-                try:
-                    warning_msg = Message(
-                        subject=f"Order Confirmation Failed - {order_id}",
-                        recipients=[admin_email],
-                        body=f"""WARNING: Customer confirmation email failed to send.
-
-Order ID: {order_id}
-Customer Email: {customer_email}
-Customer Name: {customer_name}
-Error: {str(e)}
-
-Please manually contact the customer to confirm their order.
-""",
-                        sender=current_app.config.get('MAIL_DEFAULT_SENDER')
-                    )
-                    self.mail.send(warning_msg)
-                    current_app.logger.info(f"Admin warning sent for failed confirmation: {order_id}")
-                except Exception as admin_error:
-                    current_app.logger.error(f"Failed to send admin warning: {admin_error}")
-            
+            self._alert_admin_of_failure(
+                order_id=order_id,
+                customer_email=customer_email,
+                customer_name=customer_name,
+                error_type="Customer confirmation email failed after retries"
+            )
             return False
     
     def send_order_notification(
@@ -206,6 +194,86 @@ Freakinbeats Team
         """
         # TODO: Implement in next commit
         return ("", "")
+    
+    def _send_with_retry(self, msg: Message, context: str) -> bool:
+        """
+        Send email with retry logic.
+        
+        Args:
+            msg: Flask-Mail Message object to send
+            context: Description of email for logging (e.g., "customer confirmation")
+            
+        Returns:
+            bool: True if sent successfully, False if all retries failed
+        """
+        last_error = None
+        
+        for attempt in range(1, self.MAX_RETRIES + 1):
+            try:
+                self.mail.send(msg)
+                if attempt > 1:
+                    current_app.logger.info(f"Email sent successfully on attempt {attempt}/{self.MAX_RETRIES} ({context})")
+                return True
+                
+            except Exception as e:
+                last_error = e
+                current_app.logger.warning(
+                    f"Email send attempt {attempt}/{self.MAX_RETRIES} failed ({context}): {e}"
+                )
+                
+                # Don't sleep after the last attempt
+                if attempt < self.MAX_RETRIES:
+                    time.sleep(self.RETRY_DELAY)
+        
+        # All retries failed
+        current_app.logger.error(
+            f"Email failed after {self.MAX_RETRIES} attempts ({context}): {last_error}"
+        )
+        return False
+    
+    def _alert_admin_of_failure(
+        self,
+        order_id: str,
+        customer_email: str,
+        customer_name: str,
+        error_type: str
+    ) -> None:
+        """
+        Send warning email to admin when customer email fails.
+        
+        Args:
+            order_id: Unique order identifier
+            customer_email: Customer's email that failed
+            customer_name: Customer's name
+            error_type: Description of the failure
+        """
+        admin_email = current_app.config.get('ORDER_EMAIL_TO')
+        if not admin_email:
+            current_app.logger.warning("Cannot alert admin: ORDER_EMAIL_TO not configured")
+            return
+        
+        try:
+            warning_msg = Message(
+                subject=f"⚠️ Order Confirmation Failed - {order_id}",
+                recipients=[admin_email],
+                body=f"""WARNING: Customer confirmation email failed to send.
+
+Order ID: {order_id}
+Customer Email: {customer_email}
+Customer Name: {customer_name}
+Error: {error_type}
+
+Please manually contact the customer to confirm their order.
+""",
+                sender=current_app.config.get('MAIL_DEFAULT_SENDER')
+            )
+            
+            # Send admin warning WITHOUT retry (avoid infinite loops)
+            self.mail.send(warning_msg)
+            current_app.logger.info(f"Admin warning sent for failed confirmation: {order_id}")
+            
+        except Exception as admin_error:
+            current_app.logger.error(f"Failed to send admin warning: {admin_error}")
     
     @staticmethod
     def generate_order_id() -> str:

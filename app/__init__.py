@@ -50,6 +50,9 @@ def create_app():
     app.register_blueprint(api.bp)
     app.register_blueprint(main.bp)
     
+    # Validate critical configuration
+    validate_configuration(app)
+    
     # Setup scheduled sync if enabled
     if app.config.get('ENABLE_AUTO_SYNC') and app.config.get('DISCOGS_TOKEN'):
         setup_scheduler(app)
@@ -123,3 +126,35 @@ def setup_scheduler(app):
     
     # Shut down the scheduler when exiting the app
     atexit.register(lambda: scheduler.shutdown())
+
+
+def validate_configuration(app):
+    """Validate critical configuration and log warnings."""
+    warnings = []
+    
+    # Email configuration
+    if not app.config.get('MAIL_USERNAME'):
+        warnings.append("MAIL_USERNAME not set - email notifications disabled")
+    
+    if not app.config.get('MAIL_PASSWORD'):
+        warnings.append("MAIL_PASSWORD not set - email notifications disabled")
+    
+    if not app.config.get('ORDER_EMAIL_TO') and not app.config.get('MAIL_USERNAME'):
+        warnings.append("ORDER_EMAIL_TO not set - admin notifications disabled")
+    
+    # Admin authentication
+    if not app.config.get('ADMIN_PASSPHRASE'):
+        warnings.append("ADMIN_PASSPHRASE not set - admin panel inaccessible")
+    
+    # Secret key security
+    if app.config.get('SECRET_KEY') == 'dev-secret-key-change-in-production':
+        warnings.append("SECRET_KEY using default value - INSECURE for production")
+    
+    # Log all warnings
+    if warnings:
+        app.logger.warning("Configuration warnings detected:")
+        for warning in warnings:
+            app.logger.warning(f"  - {warning}")
+    else:
+        app.logger.info("All critical configuration validated successfully")
+
