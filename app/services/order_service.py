@@ -190,7 +190,7 @@ class OrderService:
                 raise ValidationError(f"Item {listing_id} is no longer available")
             
             # Verify price matches (prevent tampering)
-            db_price = float(listing.get('price', 0))
+            db_price = float(listing.get('price_value', 0))
             submitted_price = float(item.get('price', 0))
             
             if abs(db_price - submitted_price) > 0.01:  # Allow 1 cent difference for rounding
@@ -200,10 +200,10 @@ class OrderService:
             
             validated_items.append({
                 'listing_id': listing_id,
-                'artist': listing.get('artist', 'Unknown'),
-                'title': listing.get('title', 'Unknown'),
-                'format': listing.get('format', 'Unknown'),
-                'label': listing.get('label', 'Unknown'),
+                'artist': listing.get('primary_artist', 'Unknown'),
+                'title': listing.get('release_title', 'Unknown'),
+                'format': listing.get('primary_format', 'Unknown'),
+                'label': listing.get('primary_label', 'Unknown'),
                 'price': db_price
             })
             listing_ids.append(listing_id)

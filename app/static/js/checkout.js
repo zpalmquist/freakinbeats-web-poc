@@ -57,13 +57,21 @@ class CheckoutPage {
     }
 
     async submitOrder() {
+        const form = document.getElementById('checkout-form');
+        
+        // Let browser validate form first
+        if (!form.checkValidity()) {
+            form.reportValidity();
+            return;
+        }
+        
         const submitBtn = document.getElementById('submit-order-btn');
         const originalBtnText = submitBtn.innerHTML;
         
         try {
             // Disable button and show loading state
             submitBtn.disabled = true;
-            submitBtn.innerHTML = '<i data-lucide="loader"></i> Submitting...';
+            submitBtn.innerHTML = '<i data-lucide="loader" class="spinning"></i> Submitting...';
             lucide.createIcons();
             
             // Gather form data
@@ -240,9 +248,23 @@ class CheckoutPage {
     }
 
     showError(message) {
-        document.getElementById('loading').style.display = 'none';
-        document.getElementById('error-message').textContent = message;
-        document.getElementById('error').style.display = 'block';
+        // Create a toast-style error notification
+        const errorToast = document.createElement('div');
+        errorToast.className = 'error-toast';
+        errorToast.innerHTML = `
+            <div class="error-toast-content">
+                <i data-lucide="alert-circle"></i>
+                <span>${message}</span>
+            </div>
+        `;
+        document.body.appendChild(errorToast);
+        lucide.createIcons();
+        
+        // Auto-remove after 5 seconds
+        setTimeout(() => {
+            errorToast.classList.add('fade-out');
+            setTimeout(() => errorToast.remove(), 300);
+        }, 5000);
     }
 
     showMessage(message, type = 'info') {

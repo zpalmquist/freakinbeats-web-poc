@@ -3,6 +3,21 @@
 @import 'vinyl';
 @import 'icons';
 
+// Loading spinner animation
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spinning {
+  display: inline-block;
+  animation: spin 1s linear infinite;
+}
+
 // Checkout page styles
 .checkout-container {
   max-width: 1200px;
@@ -488,5 +503,65 @@
   
   .success-actions {
     margin-top: $spacing-xl;
+  }
+}
+
+// Error toast notification
+.error-toast {
+  position: fixed;
+  top: $spacing-lg;
+  right: $spacing-lg;
+  z-index: 9999;
+  @include glass;
+  background: rgba($error-color, 0.9);
+  border-left: 4px solid $error-color;
+  border-radius: $radius-md;
+  padding: $spacing-md $spacing-lg;
+  max-width: 400px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  animation: slideInRight 0.3s ease;
+  
+  .error-toast-content {
+    display: flex;
+    align-items: center;
+    gap: $spacing-md;
+    color: white;
+    
+    i {
+      flex-shrink: 0;
+      width: 24px;
+      height: 24px;
+    }
+    
+    span {
+      font-size: 0.95rem;
+      line-height: 1.4;
+    }
+  }
+  
+  &.fade-out {
+    animation: slideOutRight 0.3s ease;
+  }
+}
+
+@keyframes slideInRight {
+  from {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@keyframes slideOutRight {
+  from {
+    transform: translateX(0);
+    opacity: 1;
+  }
+  to {
+    transform: translateX(100%);
+    opacity: 0;
   }
 }
