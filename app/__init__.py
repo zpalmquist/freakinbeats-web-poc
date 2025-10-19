@@ -12,8 +12,9 @@ def create_app():
     app.config.from_object(Config)
 
     # Initialize extensions
-    from app.extensions import db
+    from app.extensions import db, mail
     db.init_app(app)
+    mail.init_app(app)
     
     # Setup Flask-Assets
     assets = Environment(app)
