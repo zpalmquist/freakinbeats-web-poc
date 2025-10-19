@@ -39,4 +39,15 @@ class Config:
     # Admin authentication
     ADMIN_PASSPHRASE = os.getenv('ADMIN_PASSPHRASE')
     SECRET_KEY = os.getenv('SECRET_KEY', 'dev-secret-key-change-in-production')
+    
+    # Email configuration (Flask-Mail with Gmail SMTP)
+    MAIL_SERVER = os.getenv('MAIL_SERVER', 'smtp.gmail.com')
+    MAIL_PORT = int(os.getenv('MAIL_PORT', 587))
+    MAIL_USE_TLS = os.getenv('MAIL_USE_TLS', 'true').lower() == 'true'
+    MAIL_USE_SSL = os.getenv('MAIL_USE_SSL', 'false').lower() == 'true'
+    MAIL_USERNAME = os.getenv('MAIL_USERNAME')
+    MAIL_PASSWORD = os.getenv('MAIL_APP_PASSWORD')
+    MAIL_DEFAULT_SENDER = os.getenv('MAIL_USERNAME')
+    ORDER_EMAIL_TO = os.getenv('ORDER_EMAIL_TO', os.getenv('MAIL_USERNAME'))
+
 
