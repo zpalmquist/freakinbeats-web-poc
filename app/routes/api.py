@@ -161,3 +161,49 @@ def get_log_stats():
         'top_paths': [{'path': path, 'count': count} for path, count in top_paths],
         'avg_response_time_ms': round(avg_response_time, 2) if avg_response_time else None
     })
+
+
+@bp.route('/orders/submit', methods=['POST'])
+def submit_order():
+    """
+    Submit a new order and send confirmation emails.
+    
+    Expected JSON payload:
+    {
+        "customer_name": str,
+        "customer_email": str,
+        "customer_phone": str,
+        "is_local_pickup": bool,
+        "shipping_address": str (required if not local pickup),
+        "shipping_city": str (required if not local pickup),
+        "shipping_state": str (required if not local pickup),
+        "shipping_zip": str (required if not local pickup),
+        "cart_items": [{"listing_id": str, "artist": str, "title": str, "format": str, "price": float}],
+        "payment_method": str,
+        "notes": str (optional)
+    }
+    """
+    from flask import current_app
+    from app.services.order_service import OrderService
+    from app.exceptions import ValidationError, PriceVerificationError, ItemNotFoundError
+    
+    try:
+        data = request.get_json()
+        if not data:
+            return jsonify({'error': 'No data provided'}), 400
+        
+        # Delegate to service
+        order_service = OrderService()
+        result = order_service.process_order(data)
+        
+        return jsonify(result), 201
+        
+    except ValidationError as e:
+        return jsonify({'error': str(e)}), 400
+    except ItemNotFoundError as e:
+        return jsonify({'error': str(e)}), 404
+    except PriceVerificationError as e:
+        return jsonify({'error': str(e)}), 400
+    except Exception as e:
+        current_app.logger.error(f"Order submission error: {e}")
+        return jsonify({'error': 'Failed to process order. Please try again.'}), 500

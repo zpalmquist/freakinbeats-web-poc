@@ -137,6 +137,13 @@ class Listing(db.Model):
             'custom_metadata': self.custom_metadata
         }
     
+    def mark_as_sold(self):
+        """Mark this listing as sold and inactive."""
+        """TODO: Hook to remove from marketplace(s) via API."""
+        self.is_active = False
+        self.sold_at = datetime.now(timezone.utc)
+        self.status = 'Sold'
+    
     def __repr__(self):
         return f'<Listing {self.listing_id}: {self.release_title} by {self.primary_artist}>'
 

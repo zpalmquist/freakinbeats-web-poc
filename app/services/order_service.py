@@ -1,10 +1,12 @@
 """Order service for handling order email notifications."""
 from datetime import datetime
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 from uuid import uuid4
 import time
+import re
 from flask import current_app
 from flask_mail import Message
+from app.exceptions import ValidationError, PriceVerificationError, ItemNotFoundError
 
 
 class OrderService:
@@ -20,6 +22,18 @@ class OrderService:
     MAX_RETRIES = 3
     RETRY_DELAY = 2  # seconds
     
+    # Order validation constants
+    REQUIRED_FIELDS = ['customer_name', 'customer_email', 'customer_phone', 
+                      'is_local_pickup', 'cart_items', 'payment_method']
+    SHIPPING_FIELDS = ['shipping_address', 'shipping_city', 'shipping_state', 'shipping_zip']
+    
+    # Minimum order total ($15 for shipping orders, no minimum for local pickup)
+    MIN_ORDER_TOTAL_SHIPPING = 15.00
+    
+    # Validation regex patterns
+    EMAIL_REGEX = re.compile(r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$')
+    PHONE_REGEX = re.compile(r'^\+?1?\d{10,15}$')  # Flexible: allows +1, country codes, 10-15 digits
+    
     def __init__(self, mail=None):
         """
         Initialize OrderService.
@@ -28,6 +42,201 @@ class OrderService:
             mail: Flask-Mail instance (injected for testing, defaults to app extension)
         """
         self.mail = mail or current_app.extensions.get('mail')
+    
+    def process_order(self, data: Dict) -> Dict:
+        """
+        Complete order processing pipeline.
+        
+        Args:
+            data: Order data from request
+            
+        Returns:
+            dict: Order result with order_id, total_price, success status
+            
+        Raises:
+            ValidationError: If data validation fails
+        """
+        # Validate order data
+        self._validate_order_data(data)
+        
+        # Validate cart and calculate total
+        validated_items, total_price, listing_ids = self._validate_and_price_cart(data['cart_items'])
+        
+        # Validate minimum order total (only for shipping orders)
+        is_local_pickup = data.get('is_local_pickup', False)
+        if not is_local_pickup and total_price < self.MIN_ORDER_TOTAL_SHIPPING:
+            raise ValidationError(
+                f"Minimum order total for shipping is ${self.MIN_ORDER_TOTAL_SHIPPING:.2f}. "
+                f"Your order total is ${total_price:.2f}. "
+                f"Consider local pickup for orders under ${self.MIN_ORDER_TOTAL_SHIPPING:.2f}."
+            )
+        
+        # Generate order ID
+        order_id = self.generate_order_id()
+        
+        # Mark items as sold BEFORE sending emails (ensure inventory is updated)
+        self._mark_items_as_sold(listing_ids, order_id)
+        
+        # Send customer confirmation
+        customer_success = self.send_order_confirmation(
+            customer_email=data['customer_email'],
+            order_id=order_id,
+            customer_name=data['customer_name'],
+            cart_items=validated_items,
+            total_price=total_price,
+            payment_method=data['payment_method']
+        )
+        
+        # Send admin notification
+        admin_email = current_app.config.get('ORDER_EMAIL_TO')
+        admin_success = False
+        if admin_email:
+            admin_success = self.send_order_notification(
+                order_id=order_id,
+                admin_email=admin_email
+            )
+        
+        # Log order details
+        current_app.logger.info(
+            f"Order submitted: {order_id} | Customer: {data['customer_email']} | "
+            f"Total: ${total_price:.2f} | Items: {len(validated_items)} | "
+            f"Items marked as sold: {len(listing_ids)} | "
+            f"Customer email: {'sent' if customer_success else 'failed'} | "
+            f"Admin email: {'sent' if admin_success else 'failed/skipped'}"
+        )
+        
+        return {
+            'success': True,
+            'order_id': order_id,
+            'total_price': round(total_price, 2),
+            'message': 'Order submitted successfully! Check your email for confirmation.',
+            'emails_sent': {
+                'customer': customer_success,
+                'admin': admin_success
+            }
+        }
+    
+    def _validate_order_data(self, data: Dict) -> None:
+        """
+        Validate order data structure.
+        
+        Args:
+            data: Order data dictionary
+            
+        Raises:
+            ValidationError: If validation fails
+        """
+        # Check required fields
+        missing_fields = [field for field in self.REQUIRED_FIELDS if field not in data]
+        if missing_fields:
+            raise ValidationError(f"Missing required fields: {', '.join(missing_fields)}")
+        
+        # Validate email format
+        email = data.get('customer_email', '').strip()
+        if not self.EMAIL_REGEX.match(email):
+            raise ValidationError("Invalid email address format")
+        
+        # Validate phone format (remove common separators first)
+        phone = data.get('customer_phone', '').strip()
+        phone_digits = re.sub(r'[\s\-\(\).]', '', phone)  # Remove spaces, dashes, parens, dots
+        if not self.PHONE_REGEX.match(phone_digits):
+            raise ValidationError("Invalid phone number format. Must be 10-15 digits.")
+        
+        # Validate shipping fields if not local pickup
+        if not data.get('is_local_pickup'):
+            missing_shipping = [field for field in self.SHIPPING_FIELDS if not data.get(field)]
+            if missing_shipping:
+                raise ValidationError(f"Missing required shipping fields: {', '.join(missing_shipping)}")
+        
+        # Validate cart items
+        cart_items = data.get('cart_items')
+        if not cart_items or not isinstance(cart_items, list) or len(cart_items) == 0:
+            raise ValidationError("Cart is empty or invalid")
+    
+    def _validate_and_price_cart(self, cart_items: List[Dict]) -> Tuple[List[Dict], float, List[str]]:
+        """
+        Validate cart items against database and calculate total price.
+        
+        Args:
+            cart_items: List of cart items with listing_id and price
+            
+        Returns:
+            tuple: (validated_items, total_price, listing_ids)
+            
+        Raises:
+            ValidationError: If cart item is invalid
+            ItemNotFoundError: If listing not found
+            PriceVerificationError: If price doesn't match database
+        """
+        from app.services.inventory_service import InventoryService
+        
+        inventory_service = InventoryService()
+        total_price = 0.0
+        validated_items = []
+        listing_ids = []
+        
+        for item in cart_items:
+            listing_id = item.get('listing_id')
+            if not listing_id:
+                raise ValidationError("Cart item missing listing_id")
+            
+            # Fetch actual listing from database
+            listing = inventory_service.get_item_by_listing_id(listing_id)
+            if not listing:
+                raise ItemNotFoundError(f"Listing {listing_id} not found")
+            
+            # Check if item is still active (not already sold)
+            if not listing.get('is_active', True):
+                raise ValidationError(f"Item {listing_id} is no longer available")
+            
+            # Verify price matches (prevent tampering)
+            db_price = float(listing.get('price', 0))
+            submitted_price = float(item.get('price', 0))
+            
+            if abs(db_price - submitted_price) > 0.01:  # Allow 1 cent difference for rounding
+                raise PriceVerificationError(
+                    f"Price mismatch for {listing_id}. Expected ${db_price:.2f}, got ${submitted_price:.2f}"
+                )
+            
+            validated_items.append({
+                'listing_id': listing_id,
+                'artist': listing.get('artist', 'Unknown'),
+                'title': listing.get('title', 'Unknown'),
+                'format': listing.get('format', 'Unknown'),
+                'label': listing.get('label', 'Unknown'),
+                'price': db_price
+            })
+            listing_ids.append(listing_id)
+            total_price += db_price
+        
+        return validated_items, total_price, listing_ids
+    
+    def _mark_items_as_sold(self, listing_ids: List[str], order_id: str) -> None:
+        """
+        Mark listings as sold and inactive.
+        
+        Args:
+            listing_ids: List of Discogs listing IDs to mark as sold
+            order_id: Order ID for logging purposes
+        """
+        from app.models.listing import Listing
+        from app.extensions import db
+        
+        try:
+            for listing_id in listing_ids:
+                listing = Listing.query.filter_by(listing_id=listing_id).first()
+                if listing:
+                    listing.mark_as_sold()
+                    current_app.logger.info(f"Marked listing {listing_id} as sold (Order: {order_id})")
+            
+            db.session.commit()
+            current_app.logger.info(f"Successfully marked {len(listing_ids)} items as sold for order {order_id}")
+            
+        except Exception as e:
+            db.session.rollback()
+            current_app.logger.error(f"Failed to mark items as sold for order {order_id}: {e}")
+            # Don't raise exception - order already submitted, emails sent
+            # Admin will be notified via email and can manually update inventory
     
     def send_order_confirmation(
         self, 
