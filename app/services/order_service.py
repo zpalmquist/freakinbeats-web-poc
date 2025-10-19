@@ -93,7 +93,10 @@ class OrderService:
         if admin_email:
             admin_success = self.send_order_notification(
                 order_id=order_id,
-                admin_email=admin_email
+                admin_email=admin_email,
+                customer_data=data,
+                cart_items=validated_items,
+                total_price=total_price
             )
         
         # Log order details
@@ -296,21 +299,23 @@ class OrderService:
     def send_order_notification(
         self,
         order_id: str,
-        admin_email: str
+        admin_email: str,
+        customer_data: Dict,
+        cart_items: List[Dict],
+        total_price: float
     ) -> bool:
         """
-        Send order notification email to admin.
+        Send order notification email to admin with full order details.
         
         Args:
             order_id: Unique order identifier
             admin_email: Admin email to send notification to
+            customer_data: Customer information from order
+            cart_items: Validated cart items
+            total_price: Total order amount
             
         Returns:
             bool: True if email sent successfully, False otherwise
-            
-        Note:
-            Full implementation with customer details, cart_items, etc.
-            will be added in next commit when actually sending emails.
         """
         if not self._is_configured():
             current_app.logger.warning("Email not configured. Skipping admin notification.")
@@ -320,9 +325,59 @@ class OrderService:
             current_app.logger.error("Admin email not provided")
             return False
         
-        # TODO: Implement in next commit
-        current_app.logger.info(f"[STUB] Would send notification to {admin_email} for order {order_id}")
-        return True
+        # Build items list
+        items_text = "\n".join([
+            f"  - {item.get('artist', 'Unknown')} - {item.get('title', 'Unknown')}\n"
+            f"    Format: {item.get('format', 'Unknown')} | Label: {item.get('label', 'Unknown')}\n"
+            f"    Listing ID: {item.get('listing_id', 'Unknown')} | Price: ${item.get('price', 0):.2f}"
+            for item in cart_items
+        ])
+        
+        # Build shipping info if applicable
+        is_local = customer_data.get('is_local_pickup', False)
+        shipping_info = "LOCAL PICKUP" if is_local else f"""
+Shipping Address:
+{customer_data.get('shipping_address', 'N/A')}
+{customer_data.get('shipping_city', 'N/A')}, {customer_data.get('shipping_state', 'N/A')} {customer_data.get('shipping_zip', 'N/A')}
+"""
+        
+        # Build admin notification with full details
+        msg = Message(
+            subject=f"🎵 New Order: {order_id}",
+            recipients=[admin_email],
+            body=f"""NEW ORDER RECEIVED
+
+Order ID: {order_id}
+Total: ${total_price:.2f}
+Payment Method: {customer_data.get('payment_method', 'Unknown')}
+
+CUSTOMER INFORMATION:
+Name: {customer_data.get('customer_name', 'Unknown')}
+Email: {customer_data.get('customer_email', 'Unknown')}
+Phone: {customer_data.get('customer_phone', 'Unknown')}
+
+DELIVERY:
+{shipping_info}
+
+ITEMS ORDERED ({len(cart_items)} item{'s' if len(cart_items) != 1 else ''}):
+{items_text}
+
+---
+Action Required: Contact customer to arrange payment and shipping/pickup.
+Items have been marked as sold in the database.
+Remove from Discogs manually until app source of truth integration is implemented.
+This is an automated notification from Freakinbeats.
+""",
+            sender=current_app.config.get('MAIL_DEFAULT_SENDER')
+        )
+        
+        # Send with retry logic
+        success = self._send_with_retry(msg, f"admin notification for order {order_id}")
+        
+        if success:
+            current_app.logger.info(f"Admin notification sent to {admin_email} for order {order_id}")
+        
+        return success
     
     def _is_configured(self) -> bool:
         """
